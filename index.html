@@ -18,60 +18,74 @@ progress{width:100%;height:12px;accent-color:var(--coin)}
 button{min-height:60px;border:0;border-radius:12px;background:var(--cell);color:var(--ink);font:600 .85rem system-ui;padding:0}
 button[aria-pressed=true]{background:var(--coin);color:#10332d;text-decoration:line-through 2px}
 small{display:block;font-weight:400}
-input{font:inherit;margin-left:8px}
+input,select{font:inherit;margin:0 0 8px 8px}
+button.act{aspect-ratio:auto;min-height:44px;padding:0 16px;border-radius:12px}
 </style></head><body><main>
 <h1 id="saved"></h1>
 <p id="info"></p>
 <progress id="bar" max="66795" aria-label="Savings progress"></progress>
+<p id="all"></p>
+<label>Plan <select id="pick"></select></label>
+<p><button class="act" id="add">+ Add plan</button> <button class="act" id="del">Delete plan</button></p>
+<label>Plan name <input id="pname" maxlength="30"></label>
 <label>Daily step: ₹<b id="rateText">1</b><input type="range" id="rate" min="1" max="10" value="1" style="display:block;width:100%;margin:8px 0 16px;accent-color:var(--coin)"></label>
 <label>Start date<input type="date" id="start" value="2027-01-01"></label>
 <p>Tap a date after you save that day’s amount. It gets struck through. Tap again to undo.</p>
 <div id="grid"></div>
-</main><script>
-let done = new Set();
-try { done = new Set(JSON.parse(localStorage.getItem('days') || '[]')); } catch (e) {}
-function update() {
-  const step = Number(rate.value);
-  const total = step * [...done].reduce((a, b) => a + b, 0);
-  rateText.textContent = step;
-  bar.max = 66795 * step;
-  saved.textContent = '₹' + total.toLocaleString('en-IN');
-  info.textContent = 'saved of ₹' + (66795 * step).toLocaleString('en-IN') + '. ' + done.size + ' of 365 days done.';
-  bar.value = total;
+</main><script>const today = () => new Date().toLocaleDateString('en-CA');
+const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const fresh = n => ({name: 'Plan ' + n, start: today(), rate: 1, days: []});
+let plans, cur = 0, canSave = true;
+try {
+  plans = JSON.parse(read('plans'));
+  if (!plans) plans = [{name: 'Plan 1', start: read('start') || '2027-01-01',
+    rate: Number(read('rate')) || 1, days: JSON.parse(read('days') || '[]')}];
+  cur = Math.min(Number(read('cur')) || 0, plans.length - 1);
+} catch (e) { plans = [fresh(1)]; canSave = false; alert('Could not read your saved plans. Changes will not be saved.'); }
+const money = n => '₹' + n.toLocaleString('en-IN');
+const sum = p => p.rate * p.days.reduce((a, b) => a + b, 0);
+function save() {
+  if (!canSave) return;
+  try { localStorage.setItem('plans', JSON.stringify(plans)); localStorage.setItem('cur', cur); }
+  catch (e) { alert('Could not save on this phone.'); }
 }
+function show() {
+  const p = plans[cur], done = new Set(p.days);
+  pick.replaceChildren(...plans.map((x, i) => new Option(x.name, i, false, i === cur)));
+  pname.value = p.name; start.value = p.start; rate.value = p.rate; rateText.textContent = p.rate;
+  saved.textContent = money(sum(p));
+  info.textContent = 'saved of ' + money(66795 * p.rate) + '. ' + done.size + ' of 365 days done.';
+  all.textContent = 'All plans together: ' + money(plans.reduce((t, x) => t + sum(x), 0));
+  bar.max = 66795 * p.rate; bar.value = sum(p);
+  const [y, m, day] = p.start.split('-').map(Number);
+  [...grid.children].forEach((b, i) => {
+    const date = new Date(y, m - 1, day + i).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit'});
+    b.innerHTML = date + '<small>Day ' + (i + 1) + '</small><small>' + money((i + 1) * p.rate) + '</small>';
+    b.setAttribute('aria-pressed', done.has(i + 1));
+  });
+}
+const change = () => { save(); show(); };
 for (let d = 1; d <= 365; d++) {
   const b = document.createElement('button');
-  b.setAttribute('aria-pressed', done.has(d));
   b.onclick = () => {
+    const done = new Set(plans[cur].days);
     done.has(d) ? done.delete(d) : done.add(d);
-    b.setAttribute('aria-pressed', done.has(d));
-    try { localStorage.setItem('days', JSON.stringify([...done])); }
-    catch (e) { alert('Could not save on this phone.'); }
-    update();
+    plans[cur].days = [...done];
+    change();
   };
   grid.append(b);
 }
-function dates() {
-  const [y, m, day] = start.value.split('-').map(Number);
-  [...grid.children].forEach((b, i) => {
-    const date = new Date(y, m - 1, day + i);
-    b.innerHTML = date.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit'}) +
-      '<small>Day ' + (i + 1) + '</small><small>₹' + ((i + 1) * rate.value).toLocaleString('en-IN') + '</small>';
-  });
-}
-try { start.value = localStorage.getItem('start') || start.value; } catch (e) {}
-start.onchange = () => {
-  if (!start.value) start.value = '2027-01-01';
-  try { localStorage.setItem('start', start.value); } catch (e) {}
-  dates();
+pick.onchange = () => { cur = Number(pick.value); change(); };
+add.onclick = () => { plans.push(fresh(plans.length + 1)); cur = plans.length - 1; change(); };
+del.onclick = () => {
+  if (!confirm('Delete "' + plans[cur].name + '" and its ticks?')) return;
+  plans.splice(cur, 1);
+  if (!plans.length) plans.push(fresh(1));
+  cur = 0; change();
 };
-try { rate.value = localStorage.getItem('rate') || 1; } catch (e) {}
-rate.oninput = () => {
-  try { localStorage.setItem('rate', rate.value); } catch (e) {}
-  dates();
-  update();
-};
-dates();
-update();
+pname.onchange = () => { plans[cur].name = pname.value.trim() || 'Plan ' + (cur + 1); change(); };
+start.onchange = () => { plans[cur].start = start.value || today(); change(); };
+rate.oninput = () => { plans[cur].rate = Number(rate.value); change(); };
+show();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script></body></html>

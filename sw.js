@@ -1,4 +1,4 @@
-const C = 'savings-v4';
+const C = 'savings-v5';
 const FILES = ['./', 'index.html', 'icon.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
