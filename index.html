@@ -23,6 +23,7 @@ input{font:inherit;margin-left:8px}
 <h1 id="saved"></h1>
 <p id="info"></p>
 <progress id="bar" max="66795" aria-label="Savings progress"></progress>
+<label>Daily step: ₹<b id="rateText">1</b><input type="range" id="rate" min="1" max="10" value="1" style="display:block;width:100%;margin:8px 0 16px;accent-color:var(--coin)"></label>
 <label>Start date<input type="date" id="start" value="2027-01-01"></label>
 <p>Tap a date after you save that day’s amount. It gets struck through. Tap again to undo.</p>
 <div id="grid"></div>
@@ -30,9 +31,12 @@ input{font:inherit;margin-left:8px}
 let done = new Set();
 try { done = new Set(JSON.parse(localStorage.getItem('days') || '[]')); } catch (e) {}
 function update() {
-  const total = [...done].reduce((a, b) => a + b, 0);
+  const step = Number(rate.value);
+  const total = step * [...done].reduce((a, b) => a + b, 0);
+  rateText.textContent = step;
+  bar.max = 66795 * step;
   saved.textContent = '₹' + total.toLocaleString('en-IN');
-  info.textContent = 'saved of ₹66,795. ' + done.size + ' of 365 days done.';
+  info.textContent = 'saved of ₹' + (66795 * step).toLocaleString('en-IN') + '. ' + done.size + ' of 365 days done.';
   bar.value = total;
 }
 for (let d = 1; d <= 365; d++) {
@@ -52,7 +56,7 @@ function dates() {
   [...grid.children].forEach((b, i) => {
     const date = new Date(y, m - 1, day + i);
     b.innerHTML = date.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit'}) +
-      '<small>Day ' + (i + 1) + '</small>';
+      '<small>Day ' + (i + 1) + '</small><small>₹' + ((i + 1) * rate.value).toLocaleString('en-IN') + '</small>';
   });
 }
 try { start.value = localStorage.getItem('start') || start.value; } catch (e) {}
@@ -60,6 +64,12 @@ start.onchange = () => {
   if (!start.value) start.value = '2027-01-01';
   try { localStorage.setItem('start', start.value); } catch (e) {}
   dates();
+};
+try { rate.value = localStorage.getItem('rate') || 1; } catch (e) {}
+rate.oninput = () => {
+  try { localStorage.setItem('rate', rate.value); } catch (e) {}
+  dates();
+  update();
 };
 dates();
 update();
