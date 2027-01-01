@@ -28,7 +28,7 @@ button.act{aspect-ratio:auto;min-height:44px;padding:0 16px;border-radius:12px}
 <label>Plan <select id="pick"></select></label>
 <p><button class="act" id="add">+ Add plan</button> <button class="act" id="del">Delete plan</button></p>
 <label>Plan name <input id="pname" maxlength="30"></label>
-<label>Daily step: ₹<b id="rateText">1</b><input type="range" id="rate" min="1" max="100" value="1" style="display:block;width:100%;margin:8px 0 16px;accent-color:var(--coin)"></label>
+<label>Goal: ₹<input type="number" id="box" inputmode="numeric" min="1000" max="1000000"><input type="range" id="goal" min="1000" max="1000000" step="1000" style="display:block;width:100%;margin:8px 0 16px;accent-color:var(--coin)"></label>
 <label>Number of days: <b id="lenText">365</b><input type="range" id="len" min="1" max="365" value="365" style="display:block;width:100%;margin:8px 0 16px;accent-color:var(--coin)"></label>
 <label>Start date<input type="date" id="start" value="2027-01-01"></label>
 <p>Tap a date after you save that day’s amount. It gets struck through. Tap again to undo.</p>
@@ -45,25 +45,29 @@ try {
 } catch (e) { plans = [fresh(1)]; canSave = false; alert('Could not read your saved plans. Changes will not be saved.'); }
 const money = n => '₹' + n.toLocaleString('en-IN');
 const size = p => p.len || 365;
-const sum = p => p.rate * p.days.filter(d => d <= size(p)).reduce((a, b) => a + b, 0);
+const target = p => p.goal || p.rate * size(p) * (size(p) + 1) / 2;
+const upto = (p, d) => Math.round(target(p) * d * (d + 1) / (size(p) * (size(p) + 1)));
+const amount = (p, d) => upto(p, d) - upto(p, d - 1);
+const sum = p => p.days.filter(d => d <= size(p)).reduce((t, d) => t + amount(p, d), 0);
+plans.forEach(p => p.goal = target(p));
 function save() {
   if (!canSave) return;
   try { localStorage.setItem('plans', JSON.stringify(plans)); localStorage.setItem('cur', cur); }
   catch (e) { alert('Could not save on this phone.'); }
 }
 function show() {
-  const p = plans[cur], done = new Set(p.days), n = size(p), goal = p.rate * n * (n + 1) / 2;
+  const p = plans[cur], done = new Set(p.days), n = size(p), total = target(p);
   len.value = n; lenText.textContent = n;
   pick.replaceChildren(...plans.map((x, i) => new Option(x.name, i, false, i === cur)));
-  pname.value = p.name; start.value = p.start; rate.value = p.rate; rateText.textContent = p.rate;
+  pname.value = p.name; start.value = p.start; goal.value = total; box.value = total;
   saved.textContent = money(sum(p));
-  info.textContent = 'saved of ' + money(goal) + '. ' + p.days.filter(d => d <= n).length + ' of ' + n + ' days done.';
+  info.textContent = 'saved of ' + money(total) + '. ' + p.days.filter(d => d <= n).length + ' of ' + n + ' days done.';
   all.textContent = 'All plans together: ' + money(plans.reduce((t, x) => t + sum(x), 0));
-  bar.max = goal; bar.value = sum(p);
+  bar.max = total; bar.value = sum(p);
   const [y, m, day] = p.start.split('-').map(Number);
   [...grid.children].forEach((b, i) => {
     const date = new Date(y, m - 1, day + i).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit'});
-    b.innerHTML = date + '<small>Day ' + (i + 1) + '</small><small>' + money((i + 1) * p.rate) + '</small>';
+    b.innerHTML = date + '<small>Day ' + (i + 1) + '</small><small>' + money(i < n ? amount(p, i + 1) : 0) + '</small>';
     b.setAttribute('aria-pressed', done.has(i + 1));
     b.hidden = i >= n;
   });
@@ -90,7 +94,12 @@ del.onclick = () => {
 pname.onchange = () => { plans[cur].name = pname.value.trim() || 'Plan ' + (cur + 1); change(); };
 start.onchange = () => { plans[cur].start = start.value || today(); change(); };
 len.oninput = () => { plans[cur].len = Number(len.value); change(); };
-rate.oninput = () => { plans[cur].rate = Number(rate.value); change(); };
+goal.oninput = () => { plans[cur].goal = Number(goal.value); change(); };
+box.onchange = () => {
+  const v = Math.round(Number(box.value));
+  if (v) plans[cur].goal = Math.min(1000000, Math.max(1000, v));
+  change();
+};
 show();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script></body></html>
